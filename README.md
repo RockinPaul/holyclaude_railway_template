@@ -10,7 +10,7 @@ Railway with its state on a volume and its web UI behind a generated password.
 
 | Service | Base | Public | Role |
 |---|---|---|---|
-| `holyclaude` | `coderluii/holyclaude:1.6.8` | **yes** | The whole workstation. s6-overlay supervises CloudCLI, Xvfb and the session bridge. |
+| `holyclaude` | `coderluii/holyclaude:1.7.1` | **yes** | The whole workstation. s6-overlay supervises CloudCLI, Xvfb and the session bridge. |
 
 One service, no gateway: CloudCLI speaks plain HTTP and WebSocket on port 3001, which is what
 Railway's edge expects. This repository is a thin wrapper around upstream's published multi-arch
@@ -36,9 +36,9 @@ The deploy form asks for nothing. Other provider keys — `GEMINI_API_KEY`, `OPE
 `CURSOR_API_KEY` — can be added as service variables, or entered in the web UI, which stores them in
 the database on the volume.
 
-**Do not set `API_KEY`.** CloudCLI applies it as `app.use('/api', validateApiKey)`, so every request
-needs an `x-api-key` header — including the ones the browser makes. Setting it locks you out of the
-web UI.
+**Do not set `API_KEY`.** HolyClaude's gateway in front of CloudCLI checks it on every `/api`
+request, so every request needs an `x-api-key` header — including the ones the browser makes.
+Setting it locks you out of the web UI.
 
 ## First run
 
@@ -67,13 +67,16 @@ What is actually true of the login, measured against a running deployment:
 - Single user, and the account is claimed before the service is exposed. Registration returns
   **403** from the first request the public port ever answers — measured by polling it from the
   moment it responds, not inferred.
-- Passwords are bcrypt at cost 12. A wrong password returns **401**, unauthenticated API calls
-  return **401**, and the JWT is signed with a per-installation secret kept in the database.
+- Passwords are bcrypt at cost 12. A wrong password returns **401** and unauthenticated API calls
+  return **401**. Since 1.7.1 the browser holds an opaque session token from HolyClaude's gateway,
+  stored hashed in the account database for seven days; sessions can be listed and revoked, and
+  signing out revokes the one in use.
 - **There is no login rate limiting.** The generated 24-character password is what carries the
   security — keep it. The entrypoint refuses to start with an empty or short one.
-- There is no password-change endpoint. `CLOUDCLI_PASSWORD` is the *initial* password: changing the
-  variable later does not change the account. To reset, delete `.cloudcli/auth.db` from the volume
-  and redeploy, which also drops the stored provider credentials.
+- `CLOUDCLI_PASSWORD` is the *initial* password: changing the variable later does not change the
+  account. Since 1.7.1 the password can be changed while signed in (the current one is required,
+  and every session is signed out). A forgotten password still means deleting `.cloudcli/auth.db`
+  from the volume and redeploying, which also drops the stored provider credentials.
 
 Claude Code runs in `acceptEdits` mode as shipped. Agents in this workspace run commands, so the
 blast radius is a shell on this container and everything reachable from it.
@@ -82,8 +85,8 @@ blast radius is a shell on this container and everything reachable from it.
 
 The volume at `/home/claude/.claude` holds Claude settings and memory, the saved Claude Code session
 (so you do not sign in again after a redeploy), Codex/Gemini/Cursor config, Git and GitHub CLI
-config, the CloudCLI account database with the JWT secret and any provider keys you entered in the
-UI, and `workspace/` — your projects, reached at `/workspace`.
+config, the CloudCLI account database with its signing secret, the sign-in sessions and any
+provider keys you entered in the UI, and `workspace/` — your projects, reached at `/workspace`.
 
 **Sessions do not persist.** A redeploy replaces the container, which ends running terminals and
 agent runs. Files on the volume are untouched.

@@ -20,7 +20,7 @@ nothing else.
 The volume mounts at `/home/claude/.claude`, the application's own state directory, because
 upstream refuses to start when that path is a symlink and a mount over `/home/claude` would hide
 the Claude Code binary the image installs. Your projects live at `/workspace`, which is symlinked
-into that volume. The account database, and with it the signing secret for your session, sits on
+into that volume. The account database, and with it your sign-in sessions, sits on
 the volume too — so a redeploy does not sign you out.
 
 Registration is the part that needed the most care. CloudCLI is single-user: the first request to
@@ -55,7 +55,7 @@ server, before the public one starts — and refuses to boot if that fails.
 ### Deployment Dependencies
 
 - Upstream project: [CoderLuii/HolyClaude](https://github.com/CoderLuii/HolyClaude) (MIT), image
-  `coderluii/holyclaude:1.6.8`.
+  `coderluii/holyclaude:1.7.1`.
 - Web UI: `@cloudcli-ai/cloudcli` (upstream `siteboon/claudecodeui`), **AGPL-3.0-or-later**,
   shipped unmodified.
 - Claude Code is Anthropic's proprietary CLI, used with your own account:
@@ -75,13 +75,14 @@ domain is public.
 
 This template does what can be done about that: a single-user account claimed before the server is
 ever exposed, registration closed afterwards (403 from the first request the public port answers),
-bcrypt at cost 12, a per-installation JWT secret, and a 24-character generated password that the
+bcrypt at cost 12, revocable sign-in sessions, and a 24-character generated password that the
 container refuses to start without. **CloudCLI has no login rate limiting**, so that password is the
 whole door — keep the generated one, and treat the URL like an SSH session into your dev box.
 
-There is no password-change endpoint: `CLOUDCLI_PASSWORD` is the initial password, and resetting it
-means deleting the account database from the volume. Do not set `API_KEY` — CloudCLI applies it to
-every `/api` request, including the browser's, which locks you out of the UI.
+`CLOUDCLI_PASSWORD` is the initial password. You can change the password while signed in (the
+current one is required); a forgotten one means deleting the account database from the volume. Do
+not set `API_KEY` — it is checked on every `/api` request, including the browser's, which locks you
+out of the UI.
 
 `PORT` is set to 3001 and the web UI follows it; Railway's healthcheck probes that port and the
 domain targets it, so leave it as it is.
